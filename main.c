@@ -4,6 +4,7 @@
     main.c
     The driver designed to do the Lab 5 operation
     -   Design a program that can perform rudamentary vector calculator
+    -   incorperate standard vector functions like addition, subtraction, scalar multiplication, and dot/cross products.
     October 1st, 2025
 
 */
