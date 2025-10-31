@@ -12,31 +12,28 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "vector.h"
+#include "linkedList.h"
 
-// Redefine struct, as the code fails without this.
-typedef struct {
-    char name[17];
-    double x, y, z;
-    int inUse;
-} vector;
-
-#define ARRAY_SIZE 16
-
-// Define functions
-int find(char* name, vector array[ARRAY_SIZE]);
-int assign(vector* vect, char* name, double x, double y, double z);
-int allocate(char* name, vector array[ARRAY_SIZE], double x, double y, double z);
-int simpleAllocate(char* name, vector array[ARRAY_SIZE], double x, double y, double z);
+// -- Function Definitions --
+linkNode* find(char* name, linkNode* root);
+linkNode* search(char* name, linkNode* root);
+linkNode allocate(char* name, linkNode* root, double x, double y, double z);
+int simpleAllocate(char* name, linkNode* root, double x, double y, double z);
+int delete(char* name, linkNode* root);
+int clear(linkNode* root);
 int add(vector* mod, vector a, vector b);
 int subtract(vector* mod, vector a, vector b);
 int mult(vector* mod, vector a, double b);
 int dotProd(vector a, vector b);
 int crossProd(vector* mod, vector a, vector b);
+int save(char* fileName, linkNode* root);
+int open(char* fileName, linkNode* root);
 
-vector* parse(char* input, vector array[ARRAY_SIZE])
+int parse(char* input, linkNode* root)
 {
-    // Make sure users don't name their vectors something they might not be able to access, also prevent using special reserved flags.
     int mod = 1;
+    int out = 0;
     // Our token array maker
     char* tokenize[10]; // For some reason, it just works no matter how small or large the array is-- just make sure this number includes all targeted values
     tokenize[0] = strtok(input, ", ");
@@ -55,63 +52,62 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
     // This part is due to scanf collecting the "vectlab >" part of the input; no thanks for that! >:(
     if(numTokens == 0)
     {
+        // Single input, Simple actions.
         mod = 0;
         // Build a list.
         if(strcmp(tokenize[0], "list") == 0)
         {
-            printf("\n");
-            for(int i = 0; i < ARRAY_SIZE; i++)
+            if(strcmp(root->node.name, "") != 0)
             {
-                // Check if each vector is in use
-                if(array[i].inUse != 0)
+                for(linkNode* x = root; x != NULL; x = x->next)
                 {
-                    printf("%-12s, %12lf, %12lf, %12lf\n", array[i].name, array[i].x, array[i].y, array[i].z);
+                    printf("\n%-12s, %12lf, %12lf, %12lf", x->node.name, x->node.x, x->node.y, x->node.z);
                 }
-                else
-                {
-                    // Illustrate any empty vectors
-                    printf("-UNASSIGNED-,            -,            -,            -\n");
-                }
+                printf("\n");
+            }
+            else
+            {
+                printf("No vectors are saved! assign one with \"(name) = [x] [y] [z]\"\n");
             }
         }
         // Empty the array
         else if(strcmp(tokenize[0], "clear") == 0)
         {
-            for(int i = 0; i < ARRAY_SIZE; i++)
-            {
-                // Turns out, all you need to do is make sure garbage collection takes place
-                array[i].inUse = 0;
-            }
+            clear(root);
             printf("Vector array cleaned!\n");
         }
-        // Quit by sending the special --ENDFLAG-- back to main
         else if(strcmp(tokenize[0], "quit") == 0)
         {
-            strcpy(array[0].name, "--ENDFLAG--");
+            clear(root);
+            free(root);
+            out = -1;
         }
         // See if they input the help flag
         else if(strcmp(tokenize[0], "-h") == 0)
         {
-            printf("\n\
+            printf("\n\n\
 >> Functions\n\
 \t> list: Prints a list of all defined vectors\n\
 \t> clear: Clears all defined vectors, giving a clean slate to work with\n\
 \t> quit: Quits vectlab\n\
+\t> delete x: deletes *x* in the vector array\n\
+\t> save x: saves a file with the name *x*\n\
+\t> load x: opens a file from the name *x*\n\
 \n\
 >> Format\n\
 \t> a = 1 2 3\n\
 \t\t> Defines a vector of the given lengths\n\
-\t> a = b + c\n\
+\t> a = b + c |or| b + c\n\
 \t\t> Does an operation between 2 vectors and stores it;\n\
-\t\tsupported operations are addition, subtraction, and scalar multiplication (one vector only)\n");
+\t\tsupported operations are addition, subtraction, scalar multiplication, cross product, and dot product (return only)\n\n");
         }
         // Otherwise, assume the user is looking to display a stored vector
         else
         {
-            int i = find(tokenize[0], array);
-            if(i > -1)
+            linkNode* found = find(tokenize[0], root);
+            if(found != NULL)
             {
-                printf("Vector %s is %f, %f, %f\n", array[i].name, array[i].x, array[i].y, array[i].z);
+                printf("Vector %s is %f, %f, %f\n", found->node.name, found->node.x, found->node.y, found->node.z);
             }
             else
             {
@@ -119,38 +115,58 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
             }
         }
     }
+    else if(numTokens == 1)
+    {
+        // Double input, actionable actions
+        if(strcmp(tokenize[0], "delete") == 0)
+        {
+            mod = 0;
+            int temp = delete(tokenize[1], root);
+            if(temp != -1)
+            {
+                printf("Successfully deleted vector %s\n", tokenize[1]);
+            }
+            else
+            {
+                printf("Vector not found; see \"list\" for currently defined vectors\n");
+            }
+        }
+        else if(strcmp(tokenize[0], "save") == 0)
+        {
+            mod = 0;
+            save(tokenize[1], root);
+        }
+        else if(strcmp(tokenize[0], "open") == 0 || strcmp(tokenize[0], "load") == 0)
+        {
+            mod = 0;
+            open(tokenize[1], root);
+        }
+    }
     // Assignment, sets the next clear value in the vector array to the following result
     else if(strcmp(tokenize[1], "=") == 0)
     {
         mod = 0;
-        vector tempVect = {"", 0, 0, 0, 1};
-        int temp1 = find(tokenize[2], array);
-        int temp2 = find(tokenize[4], array);
-        vector target1, target2;
-        if (temp1 > -1 && temp2 > -1)
+        vector tempVect = {"", 0, 0, 0};
+        linkNode* temp1 = find(tokenize[2], root);
+        linkNode* temp2 = find(tokenize[4], root);
+        if (temp1 != NULL && temp2 != NULL)
         {
             switch(tokenize[3][0])
             {
                 case '+': // Assignment addition
-                    target1 = array[temp1];
-                    target2 = array[temp2];
-                    add(&tempVect, target1, target2);
-                    simpleAllocate(tokenize[0], array, tempVect.x, tempVect.y, tempVect.z);
+                    add(&tempVect, temp1->node, temp2->node);
+                    simpleAllocate(tokenize[0], root, tempVect.x, tempVect.y, tempVect.z);
                 break;
                 case '-': // Assignment subtraction
-                    target1 = array[temp1];
-                    target2 = array[temp2];
-                    subtract(&tempVect, target1, target2);
-                    simpleAllocate(tokenize[0], array, tempVect.x, tempVect.y, tempVect.z);
+                    subtract(&tempVect, temp1->node, temp2->node);
+                    simpleAllocate(tokenize[0], root, tempVect.x, tempVect.y, tempVect.z);
                 break;
                 case '*': // Assignment dot product -- can't work, given that dot product returns a scalar!
                     printf("Dot products return a scalar value, and as such cannot be assigned; try again without assignment\n");
                 break;
                 case 'x': // Assignment cross product
-                    target1 = array[temp1];
-                    target2 = array[temp2];
-                    crossProd(&tempVect, target1, target2);
-                    simpleAllocate(tokenize[0], array, tempVect.x, tempVect.y, tempVect.z);
+                    crossProd(&tempVect, temp1->node, temp2->node);
+                    simpleAllocate(tokenize[0], root, tempVect.x, tempVect.y, tempVect.z);
                 break;
             }
         }
@@ -165,15 +181,13 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
                 {
                     if(potential2 == 0)
                     {
-                        target1 = array[temp2];
-                        mult(&tempVect, target1, potential1);
-                        simpleAllocate(tokenize[0], array, tempVect.x, tempVect.y, tempVect.z);
+                        mult(&tempVect, temp2->node, potential1);
+                        simpleAllocate(tokenize[0], root, tempVect.x, tempVect.y, tempVect.z);
                     }
                     else
                     {
-                        target1 = array[temp1];
-                        mult(&tempVect, target1, potential2);
-                        simpleAllocate(tokenize[0], array, tempVect.x, tempVect.y, tempVect.z);
+                        mult(&tempVect, temp1->node, potential2);
+                        simpleAllocate(tokenize[0], root, tempVect.x, tempVect.y, tempVect.z);
                     }
                 }
                 else // Decimal multiplication, report.
@@ -181,33 +195,36 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
                     printf("Scalar multiplication requires a vector and a decimal number, please try again.\n");
                 }
             }
-            else // Definitely assignment
+            else // See if it's assignment...
             {
-                double in1 = strtod(tokenize[2], NULL);
-                double in2 = strtod(tokenize[3], NULL);
-                double in3 = strtod(tokenize[4], NULL);
-                simpleAllocate(tokenize[0], array, in1, in2, in3);
+                if((tokenize[3][0] >= '0' && tokenize[3][0] <= '9') || tokenize[3][0] == '.')
+                {
+                    double in1 = strtod(tokenize[2], NULL);
+                    double in2 = strtod(tokenize[3], NULL);
+                    double in3 = strtod(tokenize[4], NULL);
+                    simpleAllocate(tokenize[0], root, in1, in2, in3);
+                }
+                else
+                {
+                    printf("Provided names are not defined; see \"list\" for currently defined vector names\n");
+                }
             }
         }
     }
     else
     {
-        vector tempVect = {"", 0, 0, 0, 1};
-        int temp1, temp2;
-        vector target1, target2;
+        vector tempVect = {"", 0, 0, 0};
+        linkNode* temp1 = find(tokenize[0], root);
+        linkNode* temp2 = find(tokenize[2], root);
         // Calculation, simply print the result
         switch(tokenize[1][0])
         {
             case '+':
                 mod = 0;
-                temp1 = find(tokenize[0], array);
-                temp2 = find(tokenize[2], array);
-                if(temp1 > -1 && temp2 > -1)
+                if(temp1 != NULL && temp2 != NULL)
                 {
-                    target1 = array[temp1];
-                    target2 = array[temp2];
-                    add(&tempVect, target1, target2);
-                    printf("The addition of vectors %s and %s is %f, %f, %f\n", target1.name, target2.name, tempVect.x, tempVect.y, tempVect.z);
+                    add(&tempVect, temp1->node, temp2->node);
+                    printf("The addition of vectors %s and %s is %f, %f, %f\n", temp1->node.name, temp2->node.name, tempVect.x, tempVect.y, tempVect.z);
                 }
                 else
                 {
@@ -216,14 +233,10 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
             break;
             case '-':
                 mod = 0;
-                temp1 = find(tokenize[0], array);
-                temp2 = find(tokenize[2], array);
-                if(temp1 > -1 && temp2 > -1)
+                if(temp1 != NULL && temp2 != NULL)
                 {
-                    target1 = array[temp1];
-                    target2 = array[temp2];
-                    subtract(&tempVect, target1, target2);
-                    printf("The subtraction of vectors %s and %s is %f, %f, %f\n", target1.name, target2.name, tempVect.x, tempVect.y, tempVect.z);
+                    subtract(&tempVect, temp1->node, temp2->node);
+                    printf("The subtraction of vectors %s and %s is %f, %f, %f\n", temp1->node.name, temp2->node.name, tempVect.x, tempVect.y, tempVect.z);
                 }
                 else
                 {
@@ -232,16 +245,20 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
             break;
             case '*':
                 mod = 0;
-                temp1 = find(tokenize[0], array);
-                temp2 = find(tokenize[2], array);
-                if(temp1 == -1 || temp2 == -1) // See if at *one* of our potentials is a number, if so, we're scalar.
+                if(temp1 == NULL || temp2 == NULL) // See if at *one* of our potentials is a number, if so, we're scalar.
                 {
-                    if(temp1 > -1)
+
+                    if(temp1 != NULL)
                     {
-                        target1 = array[temp1];
                         double altarg = strtod(tokenize[2], NULL);
-                        mult(&tempVect, target1, altarg);
-                        printf("The multiplication of vector %s by %f is %f, %f, %f\n", target1.name, altarg, tempVect.x, tempVect.y, tempVect.z);
+                        mult(&tempVect, temp1->node, altarg);
+                        printf("The multiplication of vector %s by %f is %f, %f, %f\n", temp1->node.name, altarg, tempVect.x, tempVect.y, tempVect.z);
+                    }
+                    else if(temp2 != NULL)
+                    {
+                        double altarg = strtod(tokenize[4], NULL);
+                        mult(&tempVect, temp2->node, altarg);
+                        printf("The multiplication of vector %s by %f is %f, %f, %f\n", temp2->node.name, altarg, tempVect.x, tempVect.y, tempVect.z);
                     }
                     else
                     {
@@ -250,29 +267,16 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
                 }
                 else // Otherwise, we're dot.
                 {
-                    if(temp1 > -1)
-                    {
-                        target1 = array[temp1];
-                        target2 = array[temp2];
-                        double tempVar = dotProd(target1, target2);
-                        printf("The dot product of vectors %s by %s is %f\n", target1.name, target2.name, tempVar);
-                    }
-                    else
-                    {
-                        printf("Provided names are not defined; see \"list\" for currently defined vector names\n");
-                    }
+                    double tempVar = dotProd(temp1->node, temp2->node);
+                    printf("The dot product of vectors %s by %s is %f\n", temp1->node.name, temp2->node.name, tempVar);
                 }
             break;
             case 'x':
                 mod = 0;
-                temp1 = find(tokenize[0], array);
-                temp2 = find(tokenize[2], array);
-                if(temp1 > -1 && temp2 > -1)
+                if(temp1 != NULL && temp2 != NULL)
                 {
-                    target1 = array[temp1];
-                    target2 = array[temp2];
-                    crossProd(&tempVect, target1, target2);
-                    printf("The cross product of vectors %s and %s is %f, %f, %f\n", target1.name, target2.name, tempVect.x, tempVect.y, tempVect.z);
+                    crossProd(&tempVect, temp1->node, temp2->node);
+                    printf("The cross product of vectors %s and %s is %f, %f, %f\n", temp1->node.name, temp2->node.name, tempVect.x, tempVect.y, tempVect.z);
                 }
                 else
                 {
@@ -284,96 +288,180 @@ vector* parse(char* input, vector array[ARRAY_SIZE])
     {
         printf("Not an operation!\n");
     }
-    return array;
+    return out;
 }
 
 // Find a name in the vector array
-int find(char* name, vector array[ARRAY_SIZE])
+linkNode* find(char* name, linkNode* root)
 {
-    for(int i = 0; i < ARRAY_SIZE; i++)
+    for(linkNode* x = root; x != NULL; x = x->next)
     {
-        if(strcmp(array[i].name, name) == 0 && array[i].inUse != 0)
+        // If names match, return the linknode
+        if(strcmp(x->node.name, name) == 0)
         {
-            return i;
+            return x;
         }
     }
-    return -1;
+    return NULL;
+}
+
+// Either find a name or return the last node
+linkNode* search(char* name, linkNode* root)
+{
+    linkNode* x = root;
+    if(x != NULL) // Make sure we don't explode by checking next on a null list
+    {
+        while(x->next != NULL)
+        {
+            // If names match, return the linknode
+            if(strcmp(x->node.name, name) == 0)
+            {
+                return x;
+            }
+            x = x->next;
+        }
+    }
+    return x;
 }
 
 // Does most of everything needed to allocate
-int simpleAllocate(char* name, vector array[ARRAY_SIZE], double x, double y, double z)
+int simpleAllocate(char* name, linkNode* root, double x, double y, double z)
 {
-    const char* reservedNames[] = {"-UNASSIGNED-", "--ENDFLAG--", "list", "clear", "quit", "delete"};
+    const char* reservedNames[] = {"list", "clear", "quit", "delete", "save", "open"};
     const int reservedLength = 6;
     int pass = 1;
+    // Make sure the user does not input an illegal vector name
     for(int i = 0; i < reservedLength; i++)
     {
         pass *= strcmp(reservedNames[i], name);
     }
     if(pass != 0)
     {
-        if(strtod(name, NULL) == 0 && (name[0] != '0' && strlen(name) > 0))
+        // Make sure the name has at least some non-numeric character to avoid errors with dot product.
+        if(strtod(name, NULL) == 0 && (name[0] != '0' || strlen(name) > 0))
         {
-            int i = allocate(name, array, x, y, z);
-            if(i>-1)
-            {
-                printf("Vector %s is now defined with dimensions %f, %f, %f\n", array[i].name, array[i].x, array[i].y, array[i].z);
-            }
-            else
-            {
-                printf("Vector array filled! Overwrite a value or clear to assign new values.\n");
-            }
+            linkNode i = allocate(name, root, x, y, z);
+            // No need to be careful, there should always be room.
+            printf("Vector %s is now defined with dimensions %f, %f, %f\n", i.node.name, i.node.x, i.node.y, i.node.z);
         }
         else
         {
-            printf("Cannot assign value, must have at least one non-numeric character in definition.\n");
+            printf("Cannot assign value, name cannot start with a numeric character!\n");
         }
     }
     else
     {
-        printf("Name %s is reserved; try again with a different name\n", name);
+        printf("Name %s is reserved or undefined; try again with a different name\n", name);
     }
     return 0;
 }
 
-// Simple as: makes a vector inherit values; still supprisingly vital
-int assign(vector* vect, char* name, double x, double y, double z)
+// Combines the find and assign functions into one--- very nice. Time inefficient, Might imporve later.
+// Hiearchically 1: replaces value, 2: appends value to the list
+linkNode allocate(char* name, linkNode* root, double x, double y, double z)
 {
-    strcpy(vect->name, name);
-    vect->x = x;
-    vect->y = y;
-    vect->z = z;
-    vect->inUse = 1;
-    return 0;
-}
-
-// Combines the find and assign functions into one--- very nice.
-// Hiearchically 1: replaces value, 
-int allocate(char* name, vector array[ARRAY_SIZE], double x, double y, double z)
-{
-    int i = find(name, array);
-    int j = -1;
-    if(i > -1)
+    linkNode* target = search(name, root);
+    // Name is already defined, overwrite it.
+    if(strcmp(name, target->node.name) == 0)
     {
-        assign(&array[i], name, x, y, z);
-        j = i;
+        strcpy(target->node.name, name);
+        target->node.x = x;
+        target->node.y = y;
+        target->node.z = z;
     }
+    // Name is not already defined...
     else
     {
-        for(int i = 0; i < ARRAY_SIZE; i++)
+        // linkedlist is not instantiated, do so.
+        if(strcmp(target->node.name, "") == 0)
         {
-            if(array[i].inUse == 0)
-            {
-                assign(&array[i], name, x, y, z);
-                j = i;
-                break;
-            }
+            strcpy(root->node.name, name);
+            root->node.x = x;
+            root->node.y = y;
+            root->node.z = z;
+        }
+        // linkedlist is instantiated, put the new value at the end.
+        else
+        {
+            linkNode* adder = target;
+            target = (linkNode*)malloc(sizeof(linkNode));
+            adder->next = target;
+            target->previous = adder;
+            target->next = NULL;
+            strcpy(target->node.name, name);
+            target->node.x = x;
+            target->node.y = y;
+            target->node.z = z;
         }
     }
-    return j;
+    return *target;
 }
 
+// Removes the data from a node
+void scrub(linkNode* target)
+{
+    target->next = NULL;
+    target->previous = NULL;
+    strcpy(target->node.name, "");
+    target->node.x = 0;
+    target->node.y = 0;
+    target->node.z = 0;
+}
 
+// Deletes a linknode from the array
+// Remember, we cannot free root until the program is done!
+int delete(char* name, linkNode* root)
+{
+    linkNode* x = find(name, root);
+    if(x == root)
+    {
+        // We're deleting root, but there's no other values!
+        if(x->next == NULL)
+        {
+            // Simply remove any data from the root.
+            scrub(x);
+            return 0;
+        }
+        // Deleting root, but there is another linkNode after it.
+        else
+        {
+            // Set the root to the next value, and then remove the now defunct next linkNode
+            linkNode* x = root->next;
+            root->node = x->node;
+            root->next = x->next;
+            free(x);
+            return 0;
+        }
+    }
+    else if(x != NULL)
+    {
+        // In all other cases that have a definite target, we remove the linkNode and stitch the array back together.
+        linkNode* y = x->previous;
+        linkNode* z = x->next;
+        free(x);
+        if(y != NULL)
+            y->next = z;
+        if(z != NULL)
+            z->previous = y;
+        return 0;
+    }
+    return -1;
+}
+
+// Deletes *everything*
+int clear(linkNode* root)
+{
+    linkNode* x = root->next;
+    while(x != NULL)
+    {
+        // This is the quintessential use for pointer memory, so elegant..
+        linkNode* next = x->next;
+        free(x);
+        x = next;
+    }
+    scrub(root);
+    return 0;
+}
 
 int add(vector* mod, vector a, vector b)
 {
@@ -414,4 +502,67 @@ int crossProd(vector* mod, vector a, vector b)
     mod->y = a.x * b.y - a.y * b.x;
     mod->z = a.z * b.x - a.x * b.z;
     return 0;
+}
+
+// Saves a file
+int save(char* fileName, linkNode* root)
+{
+    char* testX = fileName;
+    // Make sure no illegal charcters are used
+    char* test = strtok(testX, ", !?|'\"");
+    if(strcmp(test, fileName) == 0)
+    {
+        FILE* temp = fopen(fileName, "w+");
+        if(strcmp(root->node.name, "") != 0)
+        {
+            for(linkNode* x = root; x != NULL; x = x->next)
+            {
+                char buffer[100];
+                sprintf(buffer, "%s, %lf, %lf, %lf\n", x->node.name, x->node.x, x->node.y, x->node.z);
+                fputs(buffer, temp);
+            }
+            fclose(temp);
+            printf("Saved Successfully!\n");
+            return 0;
+        }
+        else
+        {
+            printf("No vectors are defined, define some with x = a b c\n");
+            return -1;
+        }
+    }
+    else
+    {
+        printf("Illegal file name, try again.\n");
+        return -1;
+    }
+}
+
+// loads a file, effectively rebuilding the array from ~~scratch~~ a file.
+int open(char* fileName, linkNode* root)
+{
+    FILE* temp = fopen(fileName, "r+");
+    if(temp != NULL)
+    {
+        clear(root);
+        char* name;
+        double gX, gY, gZ;
+        char buffer[100];
+        for(char* x = fgets(buffer, 100, temp); x != NULL; x = fgets(buffer, 100, temp))
+        {
+            name = strtok(x, ", ");
+            gX = strtod(strtok(NULL, ", "), NULL);
+            gY = strtod(strtok(NULL, ", "), NULL);
+            gZ = strtod(strtok(NULL, ", "), NULL);
+            allocate(name, root, gX, gY, gZ);
+        }
+        fclose(temp);
+        printf("Opened Successfully!\n");
+        return 0;
+    }
+    else
+    {
+        printf("File Not found, try again.\n");
+        return -1;
+    }
 }

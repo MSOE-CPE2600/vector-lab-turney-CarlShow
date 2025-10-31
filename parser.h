@@ -6,10 +6,11 @@
 
 */
 
-typedef struct {
-    char name[17];
-    double x, y, z;
-    short inUse;
-} vector;
+#ifndef PARSER_H
+#define PARSER_H
 
-vector* parse(char* x, vector y[]);
+#include "vector.h"
+#include "linkedList.h"
+int parse(char* x, linkNode* y);
+
+#endif

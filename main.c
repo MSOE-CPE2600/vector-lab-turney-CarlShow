@@ -2,38 +2,39 @@
 
     Carl Show
     main.c
-    The driver designed to do the Lab 5 operation
+    The driver designed to do the Lab 7 operation
     -   Design a program that can perform rudamentary vector calculator
-    -   incorperate standard vector functions like addition, subtraction, scalar multiplication, and dot/cross products.
+    -   Have a dynamicly incorperated
     October 1st, 2025
 
 */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include "parser.h"
+#include "vector.h"
+#include "linkedList.h"
 
 int main()
 {
-    vector arr[16] = {{"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0},
-                      {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}, {"", 0, 0, 0, 0}}; 
+    linkNode* root = (linkNode*)malloc(sizeof(linkNode));
     char in[40];
+    int inLoop = 1;
     printf("Welcome to vectlab! type \"-h\" for a list of commands!\n");
-    while(1)
+    while(inLoop)
     {
         printf("vectlab > ");
         fgets(in, 40, stdin);
         printf("vectlab < ");
-        vector* out = parse(in, arr);
-        if(strcmp(out[0].name, "--ENDFLAG--") == 0)
+        int out = parse(in, root);
+        switch(out)
         {
+            case -1:
             printf("\nThank you for using vectlab!\n");
+            inLoop = 0;
             break;
-        }
-        for(int i = 0; i < 16; i++)
-        {
-            //printf("%s, %lf, %lf, %lf\n", out[i].name, out[i].x, out[i].y, out[i].z);
-            arr[i] = out[i];
         }
     }
     return 0;
